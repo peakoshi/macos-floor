@@ -21,11 +21,23 @@ Here the audio library exceeds the target. Check its build settings or use a com
 
 ## Install
 
-With Rust 1.85 or later, install the tagged source or build a checkout.
+Install from [crates.io](https://crates.io/crates/macos-floor) with Rust 1.85 or later.
 
 ```sh
-cargo install --locked --git https://github.com/peakoshi/macos-floor --tag v0.1.0
+cargo install --locked macos-floor
+macos-floor --version
 ```
+
+To check an unpacked app in GitHub Actions, add a step after packaging on a runner with Cargo. The step fails if the scan is incomplete or any slice requires a newer OS.
+
+```yaml
+- name: Check macOS 13 support
+  run: |
+    cargo install --locked macos-floor --version '=0.1.0'
+    macos-floor --target 13.0 "dist/My App.app"
+```
+
+To work from a source checkout, run these commands at the repository root.
 
 ```sh
 cargo run --locked -- --help
