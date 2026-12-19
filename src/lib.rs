@@ -1,4 +1,5 @@
 //! Inspect macOS deployment targets without executing the files.
+//! The CLI is the supported interface. The Rust API is experimental.
 #![forbid(unsafe_code)]
 
 use object::macho::*;
@@ -9,10 +10,11 @@ use std::io::{Read, Seek, SeekFrom};
 use std::mem::size_of;
 use std::path::Path;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 /// A linked macOS binary in a thin file or universal container.
 #[derive(Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Slice {
     pub arch: String,
     pub minimum: Version,
@@ -103,6 +105,15 @@ fn thin(
     match magic {
         MH_MAGIC_64 | MH_CIGAM_64 => linked::<MachHeader64<Endianness>>(&mut input, expected),
         MH_MAGIC | MH_CIGAM => linked::<MachHeader32<Endianness>>(&mut input, expected),
+        // A universal static library contains an ar archive for each architecture.
+        _ if size >= 8 => {
+            let mut signature = [0; 8];
+            input.read_exact(&mut signature)?;
+            if &signature == b"!<arch>\n" {
+                return Ok(None);
+            }
+            Err("universal slice is not a Mach-O image or static archive".into())
+        }
         _ => Err("universal slice is not a Mach-O image".into()),
     }
 }

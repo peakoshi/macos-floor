@@ -125,7 +125,7 @@ fn scan(opts: &Options) -> Scan {
     let mut paths = vec![opts.path.clone()];
     while let Some(path) = paths.pop() {
         let name = label(&path, &opts.path);
-        let mut visit = || -> Result<(), Box<dyn std::error::Error>> {
+        let mut visit = || -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
             let ty = fs::symlink_metadata(&path)?;
             if is_link(&ty) {
                 result.skipped_links += 1;

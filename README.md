@@ -61,6 +61,8 @@ The JSON report has `schemaVersion: 1`, `verdict` (`ok`, `exceeds` or `incomplet
 - Skips symbolic links, Windows reparse points, unrelated resources, object files and other Apple platforms. Pass the real directory or file. Unpack archives first. Static libraries, embedded archives and disk images are outside scope.
 - This is a metadata check. A high minimum in an optional plug-in may be intentional. The tool does not determine which files load at runtime, check system API availability, evaluate `Info.plist`, or guarantee launch on an older Mac. Test on the oldest OS you support.
 
+Mac Catalyst-only images and kernel extensions are outside scope. A linked image without deployment metadata makes the scan incomplete. Architecture names group CPU subtypes together, so arm64e also appears under arm64. The CLI is the supported interface. The Rust library API is experimental.
+
 ## License
 
 MIT or Apache-2.0, at your option.

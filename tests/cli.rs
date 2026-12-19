@@ -163,6 +163,79 @@ fn malformed_universal_layouts_cannot_borrow_bytes_from_the_next_slice() {
 }
 
 #[test]
+fn ignore_static_archives_but_reject_unknown_universal_slices() {
+    let d = tempfile::tempdir().unwrap();
+    let dir = d.path();
+    fs::write(dir.join("thin.a"), b"!<arch>\n").unwrap();
+    fs::write(dir.join("linked"), dylib(ARM, V13)).unwrap();
+    let file = dir.join("libuniversal.a");
+    let mut bytes = fat(false);
+    for (size, start) in [(20, 128), (40, 256)] {
+        bytes[size..size + 4].copy_from_slice(&8u32.to_be_bytes());
+        bytes[start..start + 8].copy_from_slice(b"!<arch>\n");
+    }
+    fs::write(&file, &bytes).unwrap();
+    assert_eq!(
+        check(dir, &["--target", "13"], 0)["slices"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    check(&file, &[], 2);
+    bytes[263] = b'?';
+    fs::write(&file, bytes).unwrap();
+    let report = check(dir, &[], 2);
+    assert!(report["errors"][0]
+        .as_str()
+        .unwrap()
+        .contains("libuniversal.a"));
+}
+
+#[test]
+fn legacy_big_endian_32_bit_file_reports_its_minimum() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("legacy");
+    let bytes: Vec<u8> = [
+        0xfeed_face_u32,
+        18,
+        0,
+        2,
+        1,
+        16,
+        0,
+        0x24,
+        16,
+        0x0a0501,
+        0x0a0600,
+    ]
+    .into_iter()
+    .flat_map(u32::to_be_bytes)
+    .collect();
+    fs::write(&path, bytes).unwrap();
+    let r = check(&path, &["--target", "10.5"], 1);
+    assert_eq!(r["slices"][0]["arch"], "ppc");
+    assert_eq!(r["slices"][0]["minimum"], "10.5.1");
+}
+
+#[test]
+fn a_second_platform_does_not_override_a_macos_target() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("both");
+    let mut bytes = image(
+        ARM,
+        6,
+        &[0x32, 24, 1, V13, 0, 0, 0x32, 24, 6, V14_8_3, 0, 0],
+    );
+    bytes[16..20].copy_from_slice(&2u32.to_le_bytes());
+    fs::write(&path, bytes).unwrap();
+    assert_eq!(
+        check(&path, &["--target", "13"], 0)["slices"][0]["minimum"],
+        "13.0.0"
+    );
+}
+
+#[test]
 fn bad_arguments_are_usage_errors() {
     for args in [
         ["--target", "13."],
