@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo doc --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+      - name: Check a universal library built with the Apple toolchain
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          printf 'int answer(void) { return 42; }\n' > sample.c
+          xcrun clang -dynamiclib -arch x86_64 -mmacosx-version-min=12.0 sample.c -o intel.dylib
+          xcrun clang -dynamiclib -arch arm64 -mmacosx-version-min=14.0 sample.c -o arm.dylib
+          xcrun lipo -create intel.dylib arm.dylib -output both.dylib
+          xcrun vtool -show-build both.dylib
+          cargo build --locked
+          target/debug/macos-floor --target 12 --arch x86_64 both.dylib
+          target/debug/macos-floor --target 14 both.dylib
+          status=0
+          target/debug/macos-floor --json --target 13 both.dylib > report.json || status=$?
+          test "$status" -eq 1
+          python3 - <<'PY'
+          import json
+          with open('report.json') as f:
+              rows = json.load(f)['slices']
+          assert {s['arch']: s['minimum'] for s in rows} == {'arm64': '14.0.0', 'x86_64': '12.0.0'}
+          assert [s['arch'] for s in rows if s['exceeds']] == ['arm64']
+          PY
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.85.0"
+      - run: cargo package --locked
+      - name: Run the packaged tests on the minimum Rust version
+        run: |
+          mkdir "$RUNNER_TEMP/checked"
+          tar -xzf target/package/macos-floor-*.crate -C "$RUNNER_TEMP/checked" --strip-components=1
+          cd "$RUNNER_TEMP/checked"
+          cargo test --locked

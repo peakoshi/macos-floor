@@ -1,0 +1,20 @@
+[package]
+name = "macos-floor"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+authors = ["Peakoshi"]
+description = "Check the macOS deployment targets recorded in every Mach-O slice of a release folder"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/peakoshi/macos-floor"
+readme = "README.md"
+keywords = ["macos", "macho", "deployment", "ci", "release"]
+categories = ["command-line-utilities", "development-tools::testing"]
+include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-*"]
+
+[dependencies]
+object = { version = "0.40", default-features = false, features = ["std", "read_core", "macho", "unaligned"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3.14"
